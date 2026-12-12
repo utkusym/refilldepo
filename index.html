@@ -904,6 +904,10 @@ function kaanCevir(d){
   for(const t of['rr','depo','box','gri']){const map=d[t+'Map']||{},lc=d[t+'LocCounts']||{},man=(d.manualEntries||{})[t]||[];const ms={};man.forEach(e=>{const k=e.barkod+'\u0001'+e.loc;ms[k]=(ms[k]||0)+1});const gor=new Set();
     for(const b in lc)for(const l in lc[b]||{}){const k=b+'\u0001'+l;gor.add(k);ekle(l,b,(+lc[b][l]||0)+(ms[k]||0))}
     for(const b in map)for(const l of map[b]||[]){const k=b+'\u0001'+l;if(gor.has(k))continue;gor.add(k);ekle(l,b,ms[k]||1)}}
+  // raf haritaları boşsa yedeğin içindeki orijinal okutma Excel'lerinden oku
+  const ham=[];if(!Object.keys(locs).length&&d.rawFiles)for(const t of['rr','depo','box','gri']){const f=d.rawFiles[t];if(!f||!f.data)continue;try{const bin=atob(String(f.data).replace(/^data:[^,]*,/,''));const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    const r=okutmaCoz(XLSX.read(u8,{type:'array'}));for(const l in r.out){const m=locs[l]||(locs[l]={});for(const b in r.out[l])m[b]=(m[b]||0)+r.out[l][b]}ham.push(f.name||t)}catch(e){console.warn('ham dosya okunamadı',t,e)}}
+  const tani=['rr','depo','box','gri'].map(t=>`${t}: ${Object.keys(d[t+'LocCounts']||{}).length||Object.keys(d[t+'Map']||{}).length} barkod`).join(', ');
   const rfCevir=(data,sts,cns,chs,nts,grp)=>{const out=bosRefill();out.dosya='Eski uygulamanın yedeğinden';out.t=Date.parse(d.exportedAt)||Date.now();if(!Array.isArray(data))return out;const ids=new Set();
     data.forEach((r,i)=>{if(!r||r._deleted)return;const b=normB(r.barkod);if(grp&&!r._isNoSaleAlert){const k=katGrp(r.categoryname||r.kategori||(stock[b]||{}).kt);if(grp==='AYK'?k!=='AYK':!['TKS','AKS','EKP'].includes(k))return}let id=r._isNoSaleAlert?'ns_'+b:(b||('sk_'+(r.stok_kodu||'')+'_'+(r.beden||'')));while(ids.has(id))id+='_'+i;ids.add(id);
       out.rows.push({id,b,ns:!!r._isNoSaleAlert,saat:String(r.satis_saati||''),pers:String(r.personel||''),sk:String(r.stok_kodu||''),ad:String(r.stok_adi||''),bd:String(r.beden||''),adet:String(r.adet??''),kt:String(r.categoryname||r.kategori||''),rg:String(r.range||''),cn:String(r.cinsiyet||'')});
@@ -914,7 +918,7 @@ function kaanCevir(d){
   const t=Date.parse(d.exportedAt)||Date.now();const m=d.meta||{};
   return{stock,stokMeta:Object.keys(stock).length?{ad:(m.raporFile||'Eski uygulama yedeği').trim(),t,n:Object.keys(stock).length,eksik:[]}:null,locs,
     refill:rfCevir(d.refillData,d.refillScanStates,d.refillScanCounts,d.refillChecks,d.refillNotes,'TKS'),refillAyk:rfCevir(d.refillDataAyk,d.refillScanStatesAyk,d.refillScanCountsAyk,d.refillChecksAyk,d.refillNotesAyk,'AYK'),
-    hist:snapCevir(d.refillSnapshots,'TKS'),histAyk:snapCevir(d.refillSnapshotsAyk,'AYK'),arama:(d.searchRows||[]).map(x=>String(x||'').trim()).filter(Boolean),sadeceLok:d.__kind==='location',t}}
+    ham,tani,hist:snapCevir(d.refillSnapshots,'TKS'),histAyk:snapCevir(d.refillSnapshotsAyk,'AYK'),arama:(d.searchRows||[]).map(x=>String(x||'').trim()).filter(Boolean),sadeceLok:d.__kind==='location',t}}
 async function yedekOku(file){const buf=new Uint8Array(await file.arrayBuffer());let txt;
   if(buf.length>2&&buf[0]===0x1f&&buf[1]===0x8b){if(!window.DecompressionStream)throw new Error('Bu tarayıcı sıkıştırılmış yedeği açamıyor');txt=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}else txt=new TextDecoder('utf-8').decode(buf);
   return JSON.parse(txt.replace(/^﻿/,''))}
@@ -927,6 +931,7 @@ $('#yedekYukle').onchange=async e=>{const f=e.target.files[0];e.target.value='';
       <div class="liste"><div class="sat"><div class="sol"><b>Stok raporu</b></div><div class="sag"><span class="etiket altin">${fmt(Object.keys(K.stock).length)} barkod</span></div></div>
       ${ZSIRA.filter(z=>oz[z]).map(z=>`<div class="sat"><div class="sol"><span class="lok z-${z}">${ZON[z]}</span></div><div class="sag"><b>${fmt(oz[z].raf)} raf</b><span class="etiket">${fmt(oz[z].adet)} adet</span></div></div>`).join('')}
       ${K.sadeceLok?'':`<div class="sat"><div class="sol"><b>Refill</b><small class="silik">${K.hist.length} kayıtlı saat</small></div><div class="sag"><span class="etiket">${K.refill.rows.length} satır</span></div></div><div class="sat"><div class="sol"><b>Ayakkabı refili</b><small class="silik">${K.histAyk.length} kayıtlı saat</small></div><div class="sag"><span class="etiket">${K.refillAyk.rows.length} satır</span></div></div>${K.arama.length?`<div class="sat"><div class="sol"><b>Ürün sorgula satırları</b></div><div class="sag"><span class="etiket">${K.arama.length}</span></div></div>`:''}`}</div>
+      ${Object.keys(K.locs).length?(K.ham.length?`<div class="not">Raf bilgisi yedeğin içindeki okutma dosyalarından okundu: ${esc(K.ham.join(', '))}</div>`:''):`<div class="not" style="border-color:#FBD5D5;background:var(--kotu-zemin);color:var(--kotu)"><b>Bu yedekte raf (lokasyon) kaydı yok.</b> Stok ve refill yüklenir ama raflar boş kalır. Okutma Excel'lerini Veri Yükleme'den ayrıca yükleyebilirsin. (${esc(K.tani)})</div>`}
       <div class="not">${K.sadeceLok?'Stok raporu ve raflar bu yedekle değiştirilecek; refill ve kayıtlarına dokunulmaz.':'Bu cihazdaki stok, raflar, refill, ayakkabı refili ve kayıtlar bu yedekle değiştirilecek. Yerleştir listen ve okutma geçmişin kalır.'}</div>
       <div class="satir" style="justify-content:flex-end"><button class="duz" data-k>Vazgeç</button><button class="ana" data-e>Yükle</button></div>`,
     w=>{w.querySelector('[data-k]').onclick=kapat;w.querySelector('[data-e]').onclick=()=>{kapat();
